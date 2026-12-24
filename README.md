@@ -79,7 +79,24 @@ src/
 
 ### Telemetry file
 
-The Circuit view's **Download telemetry** button saves the full session as a plain-text table with one row every 0.1 seconds: time, lap, distance, speed, gear, engine speed, throttle, brake, accelerations, each tire's temperature and wear, and fuel. The file is simulated data only.
+The Circuit view's **Download telemetry** button saves the full session as a comma-separated file (opens in any spreadsheet app) with one row every 0.1 seconds. The first line holds the column names:
+
+| Column | Meaning |
+| --- | --- |
+| `t` | Time since the session started, in seconds |
+| `lap` | Lap number |
+| `distance` | Distance travelled around the lap, in metres |
+| `speedKmh` | Speed, in kilometres per hour |
+| `gear` | Gear selected |
+| `rpm` | Engine speed, in revolutions per minute |
+| `throttle` | Throttle opening, from 0 to 100 percent |
+| `brake` | Brake pressure, from 0 to 100 percent |
+| `longG` / `latG` | Longitudinal (braking and acceleration) and lateral (cornering) acceleration, in multiples of gravity |
+| `tFL`, `tFR`, `tRL`, `tRR` | Tire temperature for front left, front right, rear left and rear right, in degrees Celsius |
+| `wearFL`, `wearFR`, `wearRL`, `wearRR` | Tire wear for each corner, from 0 (new) to 1 (fully worn) |
+| `fuelKg` | Fuel remaining, in kilograms |
+
+The file is simulated data only.
 
 ### Tuning the model
 

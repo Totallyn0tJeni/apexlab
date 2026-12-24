@@ -101,7 +101,8 @@ function CircuitControls({ cam, onCam }: { cam: CamMode; onCam: (c: CamMode) => 
         ))}
       </div>
       <span className="muted lap-readout">Lap {snap.lap}</span>
-      <button onClick={downloadTelemetry}>Download telemetry</button>
+      <button onClick={downloadTelemetry} title="Saves one row every 0.1 seconds as a comma-separated file. Column list is in the README.">Download telemetry</button>
+      <span className="muted lap-readout">Opens in any spreadsheet app. Simulated data.</span>
     </div>
   );
 }
