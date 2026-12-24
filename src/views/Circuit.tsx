@@ -5,29 +5,59 @@ import * as THREE from 'three';
 import CarModel from '../ui/CarModel';
 import ChartBox from '../ui/Charts';
 import { useLive } from '../ui/useLive';
-import { liveSim } from '../sim/live';
+import { liveSim, downloadTelemetry } from '../sim/live';
+import SetupCompare from '../ui/SetupCompare';
+import { Setup } from '../sim/types';
 import { getTrack } from '../sim/track';
 
 export type CamMode = 'chase' | 'side' | 'top' | 'free';
 
-// Keeps the camera on the car for the chase, side, and top views.
+function lerpAngle(a: number, b: number, t: number) {
+  const d = Math.atan2(Math.sin(b - a), Math.cos(b - a));
+  return a + d * t;
+}
+
+// Smooth camera: damped position, heading smoothed around corners, and a look-ahead target.
 function CameraRig({ mode }: { mode: CamMode }) {
   const { camera } = useThree();
-  useFrame(() => {
-    if (mode === 'free') return;
+  const smoothH = useRef<number | null>(null);
+  const camPos = useRef<THREE.Vector3 | null>(null);
+  useFrame((_, dt) => {
+    if (mode === 'free') {
+      camPos.current = null;
+      smoothH.current = null;
+      return;
+    }
     const st = liveSim.state;
-    const cx = st.x;
-    const cz = st.z;
-    const fx = Math.cos(st.heading);
-    const fz = -Math.sin(st.heading);
+    const h = Math.min(dt, 0.1);
+    if (smoothH.current === null) smoothH.current = st.heading;
+    smoothH.current = lerpAngle(smoothH.current, st.heading, 1 - Math.exp(-h * 4));
+    const H = smoothH.current;
+    const fx = Math.cos(H);
+    const fz = -Math.sin(H);
     const px = -fz;
     const pz = fx;
-    let target: THREE.Vector3;
-    if (mode === 'chase') target = new THREE.Vector3(cx - fx * 9, 3.5, cz - fz * 9);
-    else if (mode === 'side') target = new THREE.Vector3(cx + px * 8, 3, cz + pz * 8);
-    else target = new THREE.Vector3(cx, 30, cz + 0.01);
-    camera.position.lerp(target, 0.12);
-    camera.lookAt(cx, 0.5, cz);
+    const kmh = st.speed * 3.6;
+    const cx = st.x;
+    const cz = st.z;
+    let target: [number, number, number];
+    let look: [number, number, number];
+    if (mode === 'chase') {
+      const d = 7 + kmh / 40;
+      target = [cx - fx * d, 2.5 + kmh / 120, cz - fz * d];
+      look = [cx + fx * 3, 0.5, cz + fz * 3];
+    } else if (mode === 'side') {
+      target = [cx + px * 8, 3, cz + pz * 8];
+      look = [cx, 0.5, cz];
+    } else {
+      target = [cx, 30, cz + 0.01];
+      look = [cx, 0.5, cz];
+    }
+    const goal = new THREE.Vector3(...target);
+    if (!camPos.current) camPos.current = goal.clone();
+    camPos.current.lerp(goal, 1 - Math.exp(-h * 6));
+    camera.position.copy(camPos.current);
+    camera.lookAt(look[0], look[1], look[2]);
   });
   return null;
 }
@@ -71,6 +101,7 @@ function CircuitControls({ cam, onCam }: { cam: CamMode; onCam: (c: CamMode) => 
         ))}
       </div>
       <span className="muted lap-readout">Lap {snap.lap}</span>
+      <button onClick={downloadTelemetry}>Download telemetry</button>
     </div>
   );
 }
@@ -95,7 +126,7 @@ function CircuitCharts() {
   );
 }
 
-export default function Circuit() {
+export default function Circuit({ setup, saved }: { setup: Setup; saved: { A: Setup | null; B: Setup | null } }) {
   const [cam, setCam] = useState<CamMode>('chase');
   const trackPts = useMemo(() => {
     const t = getTrack();
@@ -121,6 +152,7 @@ export default function Circuit() {
         <div className="stage-hint">Simulated data · fictional track</div>
       </div>
       <CircuitCharts />
+      {(saved.A || saved.B) && <SetupCompare current={setup} saved={saved} />}
     </div>
   );
 }

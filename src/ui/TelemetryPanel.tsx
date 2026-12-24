@@ -1,5 +1,6 @@
 import { LiveState } from '../sim/live';
 import { fmtLap } from '../sim/format';
+import { COMPOUND_INFO, Setup } from '../sim/types';
 
 const G = 9.81;
 
@@ -10,6 +11,13 @@ function Cell({ label, value, unit }: { label: string; value: string; unit?: str
       <div className="value">{value}{unit && <span className="unit"> {unit}</span>}</div>
     </div>
   );
+}
+
+// Colors a tire temperature by whether it sits inside the compound's working window.
+function tempClass(t: number, compound: Setup['compound']) {
+  const info = COMPOUND_INFO[compound];
+  if (Math.abs(t - info.center) <= info.halfWidth) return 'good';
+  return 'warn';
 }
 
 export default function TelemetryPanel({ snap }: { snap: LiveState }) {
@@ -29,12 +37,18 @@ export default function TelemetryPanel({ snap }: { snap: LiveState }) {
         <Cell label="Braking" value={String(Math.round(snap.brake * 100))} unit="%" />
         <Cell label="Longitudinal" value={(snap.ax / G).toFixed(2)} unit="g" />
         <Cell label="Lateral" value={(snap.ay / G).toFixed(2)} unit="g" />
-        <Cell label="Tire wear" value={(snap.wear * 100).toFixed(0)} unit="%" />
         <Cell label="Fuel" value={snap.fuel.toFixed(1)} unit="kg" />
-        <Cell label="Tire temp front" value={snap.tFront.toFixed(0)} unit="°C" />
-        <Cell label="Tire temp rear" value={snap.tRear.toFixed(0)} unit="°C" />
         <Cell label="Lap" value={String(snap.lap)} />
       </div>
+
+      <div className="label section">Tires (front left, front right, rear left, rear right)</div>
+      <table className="timing tyres">
+        <thead><tr><td></td><td>FL</td><td>FR</td><td>RL</td><td>RR</td></tr></thead>
+        <tbody>
+          <tr><td>Temp °C</td>{snap.tCorner.map((t, i) => <td key={i} className={tempClass(t, snap.setup.compound)}>{t.toFixed(0)}</td>)}</tr>
+          <tr><td>Wear %</td>{snap.wearCorner.map((w, i) => <td key={i}>{(w * 100).toFixed(1)}</td>)}</tr>
+        </tbody>
+      </table>
 
       <div className="label section">Lap timing</div>
       <table className="timing">

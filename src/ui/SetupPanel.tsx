@@ -16,6 +16,9 @@ interface Props {
   baseDf250: number;
   drag250: number;
   baseDrag250: number;
+  saved: { A: Setup | null; B: Setup | null };
+  onSave: (slot: 'A' | 'B') => void;
+  onClearSaved: () => void;
 }
 
 function Slider(props: {
@@ -101,6 +104,14 @@ export default function SetupPanel(p: Props) {
           {!slick && s.wetness < 10 && s.compound !== BASELINE.compound && <li className="warn">Wet tires overheat on a dry track.</li>}
         </ul>
       </div>
+      <div className="label section">Compare setups</div>
+      <div className="save-row">
+        <button onClick={() => p.onSave('A')}>Save as A</button>
+        <button onClick={() => p.onSave('B')}>Save as B</button>
+        <button className="ghost small" onClick={p.onClearSaved}>Clear</button>
+      </div>
+      <p className="muted small-note">Saved: A {p.saved.A ? 'set' : 'empty'} · B {p.saved.B ? 'set' : 'empty'}. Compare them on the Circuit view.</p>
+
       <p className="note">All numbers come from a simplified teaching model. The car and team are fictional.</p>
     </div>
   );

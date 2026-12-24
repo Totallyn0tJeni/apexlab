@@ -55,6 +55,8 @@ export default function App() {
   const [plans, setPlans] = useState<Plan[]>(DEFAULT_PLANS);
   const [caption, setCaption] = useState<string | null>(null);
   const [demoOn, setDemoOn] = useState(false);
+  const [saved, setSaved] = useState<{ A: Setup | null; B: Setup | null }>({ A: null, B: null });
+  const [recording, setRecording] = useState(false);
 
   const stopRef = useRef(false);
   const latest = useRef({ setup, laps, weather });
@@ -64,6 +66,10 @@ export default function App() {
   useEffect(() => {
     liveSim.setSetup(setup);
   }, [setup]);
+
+  const saveSlot = useCallback((slot: 'A' | 'B') => {
+    setSaved((prev) => ({ ...prev, [slot]: { ...latest.current.setup } }));
+  }, []);
 
   const updateSetup = useCallback((patch: Partial<Setup>) => setSetup((p) => ({ ...p, ...patch })), []);
 
@@ -110,7 +116,7 @@ export default function App() {
   };
 
   return (
-    <div className="app">
+    <div className={recording ? 'app recording' : 'app'}>
       <header className="topbar">
         <div className="brand">
           <div className="title">ApexLab</div>
@@ -123,6 +129,7 @@ export default function App() {
             </button>
           ))}
         </nav>
+        <button onClick={() => setRecording((r) => !r)}>{recording ? 'Exit recording mode' : 'Vertical recording'}</button>
         <button className="demo-btn" onClick={demoOn ? stopDemo : startDemo}>
           {demoOn ? 'Stop guided demo' : 'Guided demo'}
         </button>
@@ -145,12 +152,15 @@ export default function App() {
             baseDf250={BASE_DF}
             drag250={drag250}
             baseDrag250={BASE_DRAG}
+            saved={saved}
+            onSave={saveSlot}
+            onClearSaved={() => setSaved({ A: null, B: null })}
           />
         </aside>
 
         <main className="center">
           {view === 'garage' && <Garage selected={part} onSelect={setPart} />}
-          {view === 'circuit' && <Circuit />}
+          {view === 'circuit' && <Circuit setup={setup} saved={saved} />}
           {view === 'wind' && (
             <WindTunnel
               setup={setup}

@@ -160,3 +160,28 @@ input[type="number"] { width: 62px; }
   .graphs.three, .plans, .readouts { grid-template-columns: 1fr; }
   .readouts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* Saved setup comparison and tire table */
+.tyres td { text-align: right; }
+.tyres thead td { color: var(--muted); font-size: 11px; }
+.save-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.small-note { font-size: 12px; margin-top: 8px; }
+.compare { display: flex; flex-direction: column; gap: 10px; }
+.compare-table td { font-size: 13px; }
+.compare-table td:not(:first-child) { text-align: right; }
+
+/* Vertical recording mode: a 9:16 frame with the car centered, no side panels */
+.app.recording .layout { grid-template-columns: minmax(0, 1fr); justify-items: center; }
+.app.recording aside { display: none; }
+.app.recording .center { width: 100%; display: flex; justify-content: center; }
+.app.recording .view { align-items: center; }
+.app.recording .toolbar,
+.app.recording .graphs,
+.app.recording .readouts,
+.app.recording .compare,
+.app.recording .plans,
+.app.recording .stage-hint { display: none; }
+.app.recording .stage {
+  height: 88vh; min-height: 0; width: min(49.5vh, 100%); aspect-ratio: 9 / 16; border-radius: 14px;
+}
+.app.recording .caption { text-align: center; }

@@ -9,11 +9,15 @@ All numbers come from a simplified teaching model. The car, team, and track are 
 | View | What you can do |
 | --- | --- |
 | Garage | Rotate the car and click each part to read what it does. |
-| Circuit | Watch the car drive a live lap with telemetry and charts. Pause, restart, and run at 1x, 2x, or 4x. Switch between chase, side, top, and free cameras. |
+| Circuit | Watch the car drive a live lap with telemetry and charts. Pause, restart, and run at 1x, 2x, or 4x. Switch between chase, side, top, and free cameras. Save two setups as A and B to compare their lap times and speed traces. Download the full session as a telemetry file. |
 | Wind tunnel | Change the wind speed and see airflow particles, streamlines, or smoke. Force arrows and readouts show downforce, drag, and aero balance. |
 | Strategy | Compare three race plans, move pit stops, change tire compounds, add rain, and see predicted finishing times. An optimizer searches one-stop and two-stop plans. |
 
 The setup panel on the left and the live telemetry on the right stay on screen in every view. Use **Guided demo** to see the main features in about 40 seconds.
+
+**Vertical recording** hides the side panels and shows the car in a centered 9:16 frame, for screen recordings.
+
+Telemetry shows each tire separately (front left, front right, rear left, rear right) with its temperature and wear. Tires on the outside of a turn carry more load and run hotter.
 
 ## Requirements
 
@@ -69,9 +73,13 @@ src/
 
 - **One model for every view.** The setup, the lap solver, the live car, and the race simulator all read the same physics functions.
 - **Lap solver.** The track is split into about 400 samples. A corner speed limit comes from lateral grip, a forward pass applies acceleration limits, and a backward pass applies braking limits. The lap time is the sum of distance divided by speed.
-- **Live loop.** The car advances along the solved speed profile at the current game speed. Tire wear, fuel, and tire temperature update each step. The profile is re-solved at each lap start and whenever the setup changes.
+- **Live loop.** The car advances along the solved speed profile at the current game speed. Each tire's wear and temperature update each step, and the outside tires in a turn take more load. The profile is re-solved at each lap start and whenever the setup changes. Grip uses the average tire wear at the start of the lap.
 - **Rules in the model.** Wing downforce and drag both grow with the square of speed. Softer tires grip more and wear faster. Tires lose grip outside their temperature window. Fuel adds weight. Too much front brake balance locks the front tires. Rain cuts grip, most of all on slicks.
 - **Strategy.** Each lap uses the tire wear, fuel load, and weather for that lap. A pit stop costs 22 seconds, and the first lap on new tires costs 0.8 seconds more. Dry races must use two different dry compounds. The optimizer caches lap solutions, so a full search takes well under a second.
+
+### Telemetry file
+
+The Circuit view's **Download telemetry** button saves the full session as a plain-text table with one row every 0.1 seconds: time, lap, distance, speed, gear, engine speed, throttle, brake, accelerations, each tire's temperature and wear, and fuel. The file is simulated data only.
 
 ### Tuning the model
 
@@ -86,5 +94,5 @@ Constants are in `src/sim/types.ts`. The aero coefficients are in `src/sim/physi
 ## Limits
 
 - The wind tunnel flow uses a sphere-shaped potential flow around the body, so the visuals are a teaching aid. The forces come from the aero model.
-- The tire temperature model uses one value for the whole axle rather than each corner.
+- The four tires are modeled separately for temperature and wear, but grip is solved for the axle average at each lap start.
 - Race strategy assumes no safety cars, no traffic, and no fuel saving.

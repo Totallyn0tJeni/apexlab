@@ -1,12 +1,12 @@
 // The live driving loop. It runs outside React: a requestAnimationFrame loop
-// advances the car along the speed profile and updates tire wear, fuel, and temperature.
+// advances the car along the speed profile and updates each tire's wear and temperature.
 // React reads snapshots about 10 times per second.
 
 import { getTrack, Track } from './track';
 import { solveLap, LapSolution } from './physics';
 import {
   Setup, BASELINE, COMPOUND_INFO, AMBIENT, WET_COOLING, HEAT_RATE, COOL_BASE, COOL_SPEED,
-  FUEL_BURN, PRED_FUEL, GEAR_TOP, LOAD_SCALE,
+  FUEL_BURN, PRED_FUEL, GEAR_TOP, LOAD_SCALE, G,
 } from './types';
 
 export interface Sample {
@@ -17,6 +17,31 @@ export interface Sample {
   tFront: number;
   tRear: number;
 }
+
+export interface LogRow {
+  t: number;
+  lap: number;
+  distance: number; // m into the current lap
+  speedKmh: number;
+  gear: number;
+  rpm: number;
+  throttle: number; // 0-1
+  brake: number; // 0-1
+  longG: number;
+  latG: number;
+  tFL: number;
+  tFR: number;
+  tRL: number;
+  tRR: number;
+  wearFL: number;
+  wearFR: number;
+  wearRL: number;
+  wearRR: number;
+  fuelKg: number;
+}
+
+// Corner order everywhere: front left, front right, rear left, rear right.
+export const CORNERS = ['FL', 'FR', 'RL', 'RR'] as const;
 
 export interface LiveState {
   running: boolean;
@@ -42,15 +67,19 @@ export interface LiveState {
   rpm: number;
   throttle: number;
   brake: number;
-  tFront: number;
-  tRear: number;
-  wear: number; // 0-1
+  tCorner: number[]; // per corner, deg C
+  wearCorner: number[]; // per corner, 0-1
+  tFront: number; // average of front corners
+  tRear: number; // average of rear corners
+  wear: number; // average of all corners
   fuel: number; // kg
   x: number; // scene units
   z: number;
   heading: number;
   history: Sample[];
   lastSample: number;
+  log: LogRow[];
+  lastLog: number;
 }
 
 const SCENE_SCALE = 25; // meters per scene unit
@@ -80,6 +109,8 @@ function initialState(setup: Setup, speedMult: number): LiveState {
     rpm: 4000,
     throttle: 0,
     brake: 0,
+    tCorner: [80, 80, 80, 80],
+    wearCorner: [0, 0, 0, 0],
     tFront: 80,
     tRear: 80,
     wear: 0,
@@ -89,6 +120,8 @@ function initialState(setup: Setup, speedMult: number): LiveState {
     heading: 0,
     history: [],
     lastSample: 0,
+    log: [],
+    lastLog: 0,
   };
 }
 
@@ -98,9 +131,8 @@ class LiveSim {
 
   constructor() {
     this.state.profile = this.solve();
-    const tr = this.track;
-    this.state.x = tr.x[0] / SCENE_SCALE;
-    this.state.z = tr.z[0] / SCENE_SCALE;
+    this.state.x = this.track.x[0] / SCENE_SCALE;
+    this.state.z = this.track.z[0] / SCENE_SCALE;
   }
 
   private solve(): LapSolution {
@@ -126,9 +158,8 @@ class LiveSim {
     const next = initialState(st.setup, st.speedMult);
     this.state = next;
     next.profile = this.solve();
-    const tr = this.track;
-    next.x = tr.x[0] / SCENE_SCALE;
-    next.z = tr.z[0] / SCENE_SCALE;
+    next.x = this.track.x[0] / SCENE_SCALE;
+    next.z = this.track.z[0] / SCENE_SCALE;
   }
 
   step(dtReal: number) {
@@ -155,15 +186,27 @@ class LiveSim {
     st.ax = p.ax[idx];
     st.ay = p.ay[idx];
 
-    // Tire temperature and wear
+    // Load shares per corner. In a turn the outside tires carry more load.
     const info = COMPOUND_INFO[st.setup.compound];
     const amb = AMBIENT - WET_COOLING * (st.setup.wetness / 100);
     const load = Math.min(1.2, Math.hypot(st.ax, st.ay) / LOAD_SCALE);
+    const lean = 0.2 * Math.min(1, Math.abs(st.ay) / 25) * (tr.turn[idx] >= 0 ? 1 : -1);
+    const shares = [
+      (1 + lean) * 1.03, // FL: outside when lean > 0
+      (1 - lean) * 1.03, // FR
+      (1 + lean) * 0.97, // RL
+      (1 - lean) * 0.97, // RR
+    ];
     const cool = COOL_BASE + COOL_SPEED * v;
-    st.tFront += h * (HEAT_RATE * info.heat * load * 1.03 - cool * (st.tFront - amb));
-    st.tRear += h * (HEAT_RATE * info.heat * load * 0.97 - cool * (st.tRear - amb));
     const lapFrac = (v * h) / L;
-    st.wear = Math.min(1, st.wear + p.wearPerLap * lapFrac);
+    for (let c = 0; c < 4; c++) {
+      const cl = load * shares[c];
+      st.tCorner[c] += h * (HEAT_RATE * info.heat * cl - cool * (st.tCorner[c] - amb));
+      st.wearCorner[c] = Math.min(1, st.wearCorner[c] + p.wearPerLap * shares[c] * lapFrac);
+    }
+    st.tFront = (st.tCorner[0] + st.tCorner[1]) / 2;
+    st.tRear = (st.tCorner[2] + st.tCorner[3]) / 2;
+    st.wear = st.wearCorner.reduce((a, b) => a + b, 0) / 4;
     st.fuel = Math.max(0, st.fuel - FUEL_BURN * lapFrac);
 
     // Driver inputs and drivetrain, derived from acceleration
@@ -217,7 +260,7 @@ class LiveSim {
     const dz = tr.z[i1] - tr.z[i0];
     st.heading = Math.atan2(-dz, dx);
 
-    // Chart history, sampled every 0.1 s and capped
+    // Chart history (capped) and full log (for export), both every 0.1 s
     if (st.t - st.lastSample >= 0.1) {
       st.lastSample = st.t;
       st.history.push({
@@ -230,6 +273,30 @@ class LiveSim {
       });
       if (st.history.length > 240) st.history.shift();
     }
+    if (st.t - st.lastLog >= 0.1) {
+      st.lastLog = st.t;
+      st.log.push({
+        t: st.t,
+        lap: st.lap,
+        distance: st.s,
+        speedKmh: v * 3.6,
+        gear,
+        rpm: st.rpm,
+        throttle: st.throttle,
+        brake: st.brake,
+        longG: st.ax / G,
+        latG: st.ay / G,
+        tFL: st.tCorner[0],
+        tFR: st.tCorner[1],
+        tRL: st.tCorner[2],
+        tRR: st.tCorner[3],
+        wearFL: st.wearCorner[0],
+        wearFR: st.wearCorner[1],
+        wearRL: st.wearCorner[2],
+        wearRR: st.wearCorner[3],
+        fuelKg: st.fuel,
+      });
+    }
   }
 
   snapshot(): LiveState {
@@ -239,8 +306,23 @@ class LiveSim {
       sectorTimes: [...st.sectorTimes],
       lastSectors: [...st.lastSectors],
       lapTimes: [...st.lapTimes],
+      tCorner: [...st.tCorner],
+      wearCorner: [...st.wearCorner],
       history: st.history.slice(),
     };
+  }
+
+  // Full session log as CSV text. The log is not copied into React state.
+  toCsv(): string {
+    const cols: (keyof LogRow)[] = [
+      't', 'lap', 'distance', 'speedKmh', 'gear', 'rpm', 'throttle', 'brake', 'longG', 'latG',
+      'tFL', 'tFR', 'tRL', 'tRR', 'wearFL', 'wearFR', 'wearRL', 'wearRR', 'fuelKg',
+    ];
+    const rows = this.state.log.map((r) => cols.map((c) => {
+      const v = r[c];
+      return typeof v === 'number' ? v.toFixed(3) : String(v);
+    }).join(','));
+    return [cols.join(','), ...rows].join('\n');
   }
 }
 
@@ -253,3 +335,14 @@ function frame(now: number) {
   requestAnimationFrame(frame);
 }
 if (typeof window !== 'undefined') requestAnimationFrame(frame);
+
+// Download the session log. Simulated data only.
+export function downloadTelemetry() {
+  const blob = new Blob([liveSim.toCsv()], { type: 'text/csv' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'apexlab-simulated-telemetry.csv';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

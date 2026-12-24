@@ -11,7 +11,8 @@ export interface Track {
   length: number; // total length, m
   x: Float64Array;
   z: Float64Array;
-  kappa: Float64Array; // curvature, 1/m (signed magnitude used)
+  kappa: Float64Array; // curvature magnitude, 1/m
+  turn: Float64Array; // signed curvature: which way the car is turning
 }
 
 function wrapAngle(a: number) {
@@ -67,19 +68,21 @@ function buildTrack(n: number): Track {
     const d1z = (z[q] - z[p]) / (2 * ds);
     const d2x = (x[q] - 2 * x[i] + x[p]) / (ds * ds);
     const d2z = (z[q] - 2 * z[i] + z[p]) / (ds * ds);
-    const num = Math.abs(d1x * d2z - d1z * d2x);
+    const num = d1x * d2z - d1z * d2x; // signed
     const den = Math.pow(d1x * d1x + d1z * d1z, 1.5);
     raw[i] = den > 0 ? num / den : 0;
   }
-  // Smooth curvature over a few samples so corner peaks reflect a real radius.
+  // Smooth signed curvature over a few samples so corner peaks reflect a real radius.
+  const turn = new Float64Array(n);
   const kappa = new Float64Array(n);
   const W = 3;
   for (let i = 0; i < n; i++) {
     let sum = 0;
     for (let k = -W; k <= W; k++) sum += raw[(i + k + n) % n];
-    kappa[i] = sum / (2 * W + 1);
+    turn[i] = sum / (2 * W + 1);
+    kappa[i] = Math.abs(turn[i]);
   }
-  return { n, ds, length, x, z, kappa };
+  return { n, ds, length, x, z, kappa, turn };
 }
 
 let cached: Track | null = null;
