@@ -1,0 +1,196 @@
+// Lap physics: aero, grip, tire temperature and wear, and a speed profile
+// solved with a forward and backward pass over the track.
+
+import {
+  Setup, Compound, COMPOUND_INFO, G, RHO, AREA, BASE_MASS, MAX_POWER, MAX_THRUST, ROLLING,
+  AMBIENT, WET_COOLING, HEAT_RATE, COOL_BASE, COOL_SPEED, LOAD_SCALE,
+} from './types';
+import { Track } from './track';
+
+// Aero: more wing adds downforce (lift) and drag. Both grow with speed squared.
+export function clCoef(s: Setup) {
+  return 0.9 + 0.016 * (s.frontWing + s.rearWing);
+}
+export function cdCoef(s: Setup) {
+  return 0.7 + 0.022 * (s.frontWing + s.rearWing);
+}
+export function downforce(s: Setup, v: number) {
+  return 0.5 * RHO * clCoef(s) * AREA * v * v;
+}
+export function dragForce(s: Setup, v: number) {
+  return 0.5 * RHO * cdCoef(s) * AREA * v * v;
+}
+// Share of the downforce that lands on the front axle.
+export function frontShare(s: Setup) {
+  return 0.3 + 0.3 * (s.frontWing / (s.frontWing + s.rearWing + 1));
+}
+
+// Brake balance: too far forward locks the front tires; too far back locks the rear.
+export function brakeEfficiency(s: Setup) {
+  let e = 1;
+  if (s.brakeBalance > 62) e *= Math.max(0.3, 1 - 0.05 * (s.brakeBalance - 62));
+  if (s.brakeBalance < 54) e *= Math.max(0.5, 1 - 0.03 * (54 - s.brakeBalance));
+  return e;
+}
+export function frontLockRisk(s: Setup) {
+  return s.brakeBalance >= 64;
+}
+
+// Peak grip coefficient for a compound under current conditions.
+export function tireGrip(compound: Compound, setup: Setup, wear: number, temp: number, wetness: number) {
+  const info = COMPOUND_INFO[compound];
+  const w = wetness / 100;
+  const wetF = 1 - info.wetSensitivity * w;
+  const over = Math.max(0, Math.abs(temp - info.center) - info.halfWidth);
+  const tempF = Math.max(0.6, 1 - 0.012 * over);
+  const pressF = Math.max(0.85, 1 - 0.6 * (setup.tirePressure - 1.9) ** 2);
+  const susF = 1 - 0.004 * (setup.suspension - 5) ** 2;
+  const wearF = 1 - 0.3 * wear * wear;
+  return info.mu * wetF * tempF * pressF * susF * wearF;
+}
+
+export interface Profile {
+  v: Float64Array; // speed at each track sample, m/s
+  ax: Float64Array; // longitudinal acceleration, m/s^2
+  ay: Float64Array; // lateral acceleration, m/s^2
+  time: number; // lap time, s
+  avgLoad: number;
+  avgSpeed: number;
+}
+
+export interface LapSolution extends Profile {
+  mu: number;
+  tempEq: number; // equilibrium tire temperature, deg C
+  wearPerLap: number;
+}
+
+function buildProfile(track: Track, setup: Setup, fuel: number, mu: number): Profile {
+  const N = track.n;
+  const ds = track.ds;
+  const M = 2 * N; // two laps so the solution is settled before we read it
+  const m = BASE_MASS + Math.max(0, fuel);
+  const mg = m * G;
+  const kDf = 0.5 * RHO * clCoef(setup) * AREA;
+  const kDr = 0.5 * RHO * cdCoef(setup) * AREA;
+  const brakeEff = brakeEfficiency(setup);
+  const VCAP = 150;
+
+  // Corner speed limit from lateral grip, with downforce adding load.
+  const v = new Float64Array(M);
+  for (let j = 0; j < M; j++) {
+    const k = Math.abs(track.kappa[j % N]);
+    const den = k - (mu * kDf) / m;
+    v[j] = den > 1e-9 ? Math.min(VCAP, Math.sqrt((mu * G) / den)) : VCAP;
+  }
+
+  const grip = (vv: number, j: number) => {
+    const nF = mg + kDf * vv * vv;
+    const fMax = mu * nF;
+    const fLat = m * vv * vv * Math.abs(track.kappa[j % N]);
+    return { nF, avail: Math.sqrt(Math.max(0, fMax * fMax - fLat * fLat)) };
+  };
+
+  // Forward pass: accelerate as hard as the engine, drag, and grip allow.
+  for (let j = 1; j < M; j++) {
+    const vp = v[j - 1];
+    const { nF, avail } = grip(vp, j - 1);
+    const fDrag = kDr * vp * vp;
+    const fRoll = ROLLING * nF;
+    const thrust = Math.min(MAX_POWER / Math.max(vp, 5), MAX_THRUST, avail);
+    const a = (thrust - fDrag - fRoll) / m;
+    const vn = Math.sqrt(Math.max(0, vp * vp + 2 * a * ds));
+    if (vn < v[j]) v[j] = vn;
+  }
+
+  // Backward pass: brake early enough to reach each corner limit.
+  for (let j = M - 2; j >= 0; j--) {
+    const vn1 = v[j + 1];
+    const { nF, avail } = grip(vn1, j);
+    const fDrag = kDr * vn1 * vn1;
+    const fRoll = ROLLING * nF;
+    const fBrake = brakeEff * avail;
+    const d = (fBrake + fDrag + fRoll) / m;
+    const vb = Math.sqrt(vn1 * vn1 + 2 * d * ds);
+    if (vb < v[j]) v[j] = vb;
+  }
+
+  const out = new Float64Array(N);
+  const ax = new Float64Array(N);
+  const ay = new Float64Array(N);
+  for (let i = 0; i < N; i++) out[i] = v[N + i];
+  let time = 0;
+  let sumLoad = 0;
+  let sumV = 0;
+  for (let i = 0; i < N; i++) {
+    const vi = out[i];
+    const vn = out[(i + 1) % N];
+    const a = (vn * vn - vi * vi) / (2 * ds);
+    ax[i] = a;
+    ay[i] = vi * vi * Math.abs(track.kappa[i]);
+    time += ds / Math.max(vi, 1);
+    sumLoad += Math.min(1.2, Math.hypot(a, ay[i]) / LOAD_SCALE);
+    sumV += vi;
+  }
+  return { v: out, ax, ay, time, avgLoad: sumLoad / N, avgSpeed: sumV / N };
+}
+
+const cache = new Map<string, LapSolution>();
+
+function setupKey(s: Setup) {
+  return `${s.frontWing},${s.rearWing},${s.suspension},${s.brakeBalance},${s.tirePressure}`;
+}
+
+// Solve one lap. Tire temperature settles to where heating equals cooling,
+// so tires that run outside their window lose grip.
+export function solveLap(
+  track: Track,
+  setup: Setup,
+  compound: Compound,
+  wear: number,
+  fuel: number,
+  wetness: number,
+): LapSolution {
+  const key = [setupKey(setup), compound, wear.toFixed(3), fuel.toFixed(1), wetness.toFixed(1)].join('|');
+  const hit = cache.get(key);
+  if (hit) return hit;
+
+  const info = COMPOUND_INFO[compound];
+  const wf = wetness / 100;
+  const amb = AMBIENT - WET_COOLING * wf;
+
+  const mu1 = tireGrip(compound, setup, wear, info.center, wetness);
+  const p1 = buildProfile(track, setup, fuel, mu1);
+  const cool = COOL_BASE + COOL_SPEED * p1.avgSpeed;
+  const tempEq = Math.min(160, amb + (HEAT_RATE * info.heat * p1.avgLoad) / cool);
+
+  const mu = tireGrip(compound, setup, wear, tempEq, wetness);
+  const p2 = buildProfile(track, setup, fuel, mu);
+  const sol: LapSolution = {
+    ...p2,
+    mu,
+    tempEq,
+    wearPerLap: info.wear * (0.6 + 0.6 * p2.avgLoad),
+  };
+  if (cache.size > 20000) cache.clear();
+  cache.set(key, sol);
+  return sol;
+}
+
+// Top speed: where engine thrust equals drag plus rolling resistance.
+export function topSpeed(setup: Setup, fuel: number) {
+  const m = BASE_MASS + fuel;
+  const mg = m * G;
+  const kDf = 0.5 * RHO * clCoef(setup) * AREA;
+  const kDr = 0.5 * RHO * cdCoef(setup) * AREA;
+  const f = (v: number) =>
+    Math.min(MAX_POWER / v, MAX_THRUST) - kDr * v * v - ROLLING * (mg + kDf * v * v);
+  if (f(150) > 0) return 150;
+  let lo = 20;
+  let hi = 150;
+  for (let i = 0; i < 60; i++) {
+    const mid = (lo + hi) / 2;
+    if (f(mid) > 0) lo = mid;
+    else hi = mid;
+  }
+  return (lo + hi) / 2;
+}
