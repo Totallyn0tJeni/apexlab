@@ -98,9 +98,25 @@ The Circuit view's **Download telemetry** button saves the full session as a com
 
 The file is simulated data only.
 
-### Tuning the model
+### Two car versions
 
-Constants are in `src/sim/types.ts`. The aero coefficients are in `src/sim/physics.ts` (`clCoef` and `cdCoef`). Tire compounds, including grip, temperature window, and wear rate, are in `COMPOUND_INFO`. Track shape is in `src/sim/track.ts`.
+The app has two car profiles, both defined in `src/sim/types.ts`:
+
+- **Teaching** (the default) is the original simplified car. Its numbers are unchanged from the first version.
+- **Realistic** (`?car=realistic`) uses figures closer to published Formula One numbers. The header link switches between them. The page reloads, because the choice is read once at load.
+
+| Figure | Teaching | Realistic | Reference point |
+| --- | --- | --- | --- |
+| Downforce at 250 km/h | about 0.8 times car weight | about 2.1 times car weight | Published figures put downforce near the car's weight at about 150 km/h, and it grows with speed squared |
+| Drag coefficient at baseline wings | 1.43 | 0.99 | Formula One cars sit within roughly 0.7 to 1.1 |
+| Mass before fuel | 740 kg | 770 kg | Recent minimum weights are around 770 to 800 kg |
+| Medium tire window | 76 to 104 °C | 96 to 124 °C | Older published windows for medium were about 105 to 135 °C |
+| Top speed at baseline | 296 km/h | 329 km/h | Monaco's recorded top speed is about 285 to 290 km/h, and faster tracks reach more |
+| Predicted lap at baseline, same track | 1:24.47 | 1:13.71 | Not a like-for-like comparison, because the car and track are fictional |
+
+**Known gap in the realistic car.** On this track, adding wing still makes the lap a little faster all the way up to the maximum. In the teaching car, the best wing sits in the middle. Real cars show the trade-off on fast tracks, where drag costs more on the straights. This track doesn't reward that, so the realistic car's wing setting always looks best at the top of its range. Adding a fast track would show the trade-off.
+
+The aero coefficients are `clBase`, `clSlope`, `cdBase`, and `cdSlope` in each profile. Tire compounds, including grip, temperature window, and wear rate, are in `COMPOUND_INFO`. The realistic profile shifts the dry windows with `dryTempShift`. Track shape is in `src/sim/track.ts`. The track is about 4.5 km long.
 
 ## Performance notes
 

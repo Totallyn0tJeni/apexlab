@@ -6,16 +6,16 @@
 
 import {
   Setup, COMPOUND_INFO, Compound, G, RHO, AREA, BASE_MASS, MAX_POWER, MAX_THRUST, ROLLING,
-  AMBIENT, WET_COOLING, HEAT_RATE, COOL_BASE, COOL_SPEED, LOAD_SCALE,
+  AMBIENT, WET_COOLING, HEAT_RATE, COOL_BASE, COOL_SPEED, LOAD_SCALE, CAR_PROFILE,
 } from './types';
 import { Track } from './track';
 
 // Aero: more wing adds downforce (lift) and drag. Both grow with speed squared.
 export function clCoef(s: Setup) {
-  return 0.9 + 0.016 * (s.frontWing + s.rearWing);
+  return CAR_PROFILE.clBase + CAR_PROFILE.clSlope * (s.frontWing + s.rearWing);
 }
 export function cdCoef(s: Setup) {
-  return 0.7 + 0.022 * (s.frontWing + s.rearWing);
+  return CAR_PROFILE.cdBase + CAR_PROFILE.cdSlope * (s.frontWing + s.rearWing);
 }
 export function downforce(s: Setup, v: number) {
   return 0.5 * RHO * clCoef(s) * AREA * v * v;

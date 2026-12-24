@@ -7,7 +7,7 @@ import SetupPanel from './ui/SetupPanel';
 import TelemetryPanel from './ui/TelemetryPanel';
 import { useLive } from './ui/useLive';
 import { liveSim } from './sim/live';
-import { BASELINE, Setup, PRED_FUEL } from './sim/types';
+import { BASELINE, Setup, PRED_FUEL, CAR_PROFILE } from './sim/types';
 import { getTrack } from './sim/track';
 import { solveLap, topSpeed, downforce, dragForce } from './sim/physics';
 import { Plan, Weather, optimizePlans } from './sim/race';
@@ -121,6 +121,12 @@ export default function App() {
         <div className="brand">
           <div className="title">ApexLab</div>
           <div className="subtitle">Race engineering simulator · simulated data · fictional team</div>
+          <div className="subtitle">
+            Car: <b>{CAR_PROFILE.name}</b> ·{' '}
+            <a href={`?car=${CAR_PROFILE.name === 'Realistic' ? 'teaching' : 'realistic'}${window.location.hash}`}>
+              switch to the {CAR_PROFILE.name === 'Realistic' ? 'teaching' : 'realistic'} car
+            </a>
+          </div>
         </div>
         <nav className="tabs">
           {VIEWS.map((v) => (
