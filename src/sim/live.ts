@@ -3,7 +3,7 @@
 // React reads snapshots about 10 times per second.
 
 import { getTrack, Track } from './track';
-import { solveLap, LapSolution } from './physics';
+import { solveLap, LapSolution, leanFor, cornerShares } from './physics';
 import {
   Setup, BASELINE, COMPOUND_INFO, AMBIENT, WET_COOLING, HEAT_RATE, COOL_BASE, COOL_SPEED,
   FUEL_BURN, PRED_FUEL, GEAR_TOP, LOAD_SCALE, G,
@@ -137,7 +137,10 @@ class LiveSim {
 
   private solve(): LapSolution {
     const st = this.state;
-    return solveLap(this.track, st.setup, st.setup.compound, st.wear, st.fuel, st.setup.wetness);
+    return solveLap(this.track, st.setup, st.setup.compound, st.wear, st.fuel, st.setup.wetness, {
+      wear: st.wearCorner,
+      temp: st.tCorner,
+    });
   }
 
   setSetup(setup: Setup) {
@@ -190,13 +193,7 @@ class LiveSim {
     const info = COMPOUND_INFO[st.setup.compound];
     const amb = AMBIENT - WET_COOLING * (st.setup.wetness / 100);
     const load = Math.min(1.2, Math.hypot(st.ax, st.ay) / LOAD_SCALE);
-    const lean = 0.2 * Math.min(1, Math.abs(st.ay) / 25) * (tr.turn[idx] >= 0 ? 1 : -1);
-    const shares = [
-      (1 + lean) * 1.03, // FL: outside when lean > 0
-      (1 - lean) * 1.03, // FR
-      (1 + lean) * 0.97, // RL
-      (1 - lean) * 0.97, // RR
-    ];
+    const shares = cornerShares(leanFor(st.ay, tr.turn[idx]));
     const cool = COOL_BASE + COOL_SPEED * v;
     const lapFrac = (v * h) / L;
     for (let c = 0; c < 4; c++) {

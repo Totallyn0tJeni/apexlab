@@ -1,8 +1,11 @@
 // Lap physics: aero, grip, tire temperature and wear, and a speed profile
 // solved with a forward and backward pass over the track.
+// Grip is set per tire: each corner has its own wear and temperature, and the
+// outside tires in a turn carry more load. Along the lap, grip is the load-weighted
+// average of the four tires.
 
 import {
-  Setup, Compound, COMPOUND_INFO, G, RHO, AREA, BASE_MASS, MAX_POWER, MAX_THRUST, ROLLING,
+  Setup, COMPOUND_INFO, Compound, G, RHO, AREA, BASE_MASS, MAX_POWER, MAX_THRUST, ROLLING,
   AMBIENT, WET_COOLING, HEAT_RATE, COOL_BASE, COOL_SPEED, LOAD_SCALE,
 } from './types';
 import { Track } from './track';
@@ -36,7 +39,17 @@ export function frontLockRisk(s: Setup) {
   return s.brakeBalance >= 64;
 }
 
-// Peak grip coefficient for a compound under current conditions.
+// Load lean: positive means the left tires are on the outside of the turn.
+export function leanFor(ay: number, turn: number) {
+  return 0.2 * Math.min(1, Math.abs(ay) / 25) * (turn >= 0 ? 1 : -1);
+}
+
+// Share of the car's load on each corner (FL, FR, RL, RR). Front carries more than rear.
+export function cornerShares(lean: number): [number, number, number, number] {
+  return [(1 + lean) * 1.03, (1 - lean) * 1.03, (1 + lean) * 0.97, (1 - lean) * 0.97];
+}
+
+// Peak grip coefficient for one tire under current conditions.
 export function tireGrip(compound: Compound, setup: Setup, wear: number, temp: number, wetness: number) {
   const info = COMPOUND_INFO[compound];
   const w = wetness / 100;
@@ -59,12 +72,18 @@ export interface Profile {
 }
 
 export interface LapSolution extends Profile {
-  mu: number;
-  tempEq: number; // equilibrium tire temperature, deg C
+  mu: number; // average grip over the lap
+  tempEq: number; // average tire temperature, deg C
   wearPerLap: number;
 }
 
-function buildProfile(track: Track, setup: Setup, fuel: number, mu: number): Profile {
+// Per-corner state, in order FL, FR, RL, RR.
+export interface CornerState {
+  wear: number[]; // 0-1
+  temp: number[]; // deg C
+}
+
+function buildProfile(track: Track, setup: Setup, fuel: number, muArr: Float64Array): Profile {
   const N = track.n;
   const ds = track.ds;
   const M = 2 * N; // two laps so the solution is settled before we read it
@@ -79,11 +98,13 @@ function buildProfile(track: Track, setup: Setup, fuel: number, mu: number): Pro
   const v = new Float64Array(M);
   for (let j = 0; j < M; j++) {
     const k = Math.abs(track.kappa[j % N]);
+    const mu = muArr[j % N];
     const den = k - (mu * kDf) / m;
     v[j] = den > 1e-9 ? Math.min(VCAP, Math.sqrt((mu * G) / den)) : VCAP;
   }
 
   const grip = (vv: number, j: number) => {
+    const mu = muArr[j % N];
     const nF = mg + kDf * vv * vv;
     const fMax = mu * nF;
     const fLat = m * vv * vv * Math.abs(track.kappa[j % N]);
@@ -140,8 +161,10 @@ function setupKey(s: Setup) {
   return `${s.frontWing},${s.rearWing},${s.suspension},${s.brakeBalance},${s.tirePressure}`;
 }
 
-// Solve one lap. Tire temperature settles to where heating equals cooling,
-// so tires that run outside their window lose grip.
+// Solve one lap.
+// - With no corner state (predictions and race planning), every tire shares one wear value,
+//   and tire temperature settles where heating equals cooling.
+// - With corner state (live driving), each tire uses its own wear and temperature.
 export function solveLap(
   track: Track,
   setup: Setup,
@@ -149,26 +172,60 @@ export function solveLap(
   wear: number,
   fuel: number,
   wetness: number,
+  corners?: CornerState,
 ): LapSolution {
-  const key = [setupKey(setup), compound, wear.toFixed(3), fuel.toFixed(1), wetness.toFixed(1)].join('|');
+  const wearC = corners ? corners.wear : [wear, wear, wear, wear];
+  const key = [
+    setupKey(setup), compound, fuel.toFixed(1), wetness.toFixed(1),
+    corners ? `c:${wearC.map((w) => w.toFixed(3)).join(',')}/${corners.temp.map((t) => t.toFixed(1)).join(',')}` : `w:${wear.toFixed(3)}`,
+  ].join('|');
   const hit = cache.get(key);
   if (hit) return hit;
 
   const info = COMPOUND_INFO[compound];
   const wf = wetness / 100;
   const amb = AMBIENT - WET_COOLING * wf;
+  const N = track.n;
 
-  const mu1 = tireGrip(compound, setup, wear, info.center, wetness);
-  const p1 = buildProfile(track, setup, fuel, mu1);
-  const cool = COOL_BASE + COOL_SPEED * p1.avgSpeed;
-  const tempEq = Math.min(160, amb + (HEAT_RATE * info.heat * p1.avgLoad) / cool);
+  // First pass: a uniform grip estimate, used to find where the car is loaded.
+  let tempsC: number[];
+  let p1: Profile;
+  if (corners) {
+    tempsC = corners.temp;
+    const mean = [0, 1, 2, 3].reduce((a, c) => a + tireGrip(compound, setup, wearC[c], tempsC[c], wetness), 0) / 4;
+    p1 = buildProfile(track, setup, fuel, new Float64Array(N).fill(mean));
+  } else {
+    const mu1 = tireGrip(compound, setup, wear, info.center, wetness);
+    p1 = buildProfile(track, setup, fuel, new Float64Array(N).fill(mu1));
+    const cool = COOL_BASE + COOL_SPEED * p1.avgSpeed;
+    const tempEq = Math.min(160, amb + (HEAT_RATE * info.heat * p1.avgLoad) / cool);
+    // Each tire settles near the axle temperature, scaled by its average share of the load.
+    const avgShare = [0, 0, 0, 0];
+    for (let i = 0; i < N; i++) {
+      const sh = cornerShares(leanFor(p1.ay[i], track.turn[i]));
+      for (let c = 0; c < 4; c++) avgShare[c] += sh[c] / N;
+    }
+    tempsC = avgShare.map((s) => amb + (tempEq - amb) * s);
+  }
 
-  const mu = tireGrip(compound, setup, wear, tempEq, wetness);
-  const p2 = buildProfile(track, setup, fuel, mu);
+  // Second pass: grip at each sample is the load-weighted average of the four tires.
+  const muC = [0, 1, 2, 3].map((c) => tireGrip(compound, setup, wearC[c], tempsC[c], wetness));
+  const muArr = new Float64Array(N);
+  for (let i = 0; i < N; i++) {
+    const sh = cornerShares(leanFor(p1.ay[i], track.turn[i]));
+    let num = 0;
+    let den = 0;
+    for (let c = 0; c < 4; c++) {
+      num += sh[c] * muC[c];
+      den += sh[c];
+    }
+    muArr[i] = num / den;
+  }
+  const p2 = buildProfile(track, setup, fuel, muArr);
   const sol: LapSolution = {
     ...p2,
-    mu,
-    tempEq,
+    mu: muC.reduce((a, b) => a + b, 0) / 4,
+    tempEq: tempsC.reduce((a, b) => a + b, 0) / 4,
     wearPerLap: info.wear * (0.6 + 0.6 * p2.avgLoad),
   };
   if (cache.size > 20000) cache.clear();

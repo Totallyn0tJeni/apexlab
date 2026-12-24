@@ -73,7 +73,7 @@ src/
 
 - **One model for every view.** The setup, the lap solver, the live car, and the race simulator all read the same physics functions.
 - **Lap solver.** The track is split into about 400 samples. A corner speed limit comes from lateral grip, a forward pass applies acceleration limits, and a backward pass applies braking limits. The lap time is the sum of distance divided by speed.
-- **Live loop.** The car advances along the solved speed profile at the current game speed. Each tire's wear and temperature update each step, and the outside tires in a turn take more load. The profile is re-solved at each lap start and whenever the setup changes. Grip uses the average tire wear at the start of the lap.
+- **Live loop.** The car advances along the solved speed profile at the current game speed. Each tire's wear and temperature update each step, and the outside tires in a turn take more load. The profile is re-solved at each lap start and whenever the setup changes. Grip is set per tire, from that tire's own wear and temperature. Along the lap, grip is the load-weighted average of the four tires, so uneven wear costs time. Race planning and the setup panel use one shared wear value per car.
 - **Rules in the model.** Wing downforce and drag both grow with the square of speed. Softer tires grip more and wear faster. Tires lose grip outside their temperature window. Fuel adds weight. Too much front brake balance locks the front tires. Rain cuts grip, most of all on slicks.
 - **Strategy.** Each lap uses the tire wear, fuel load, and weather for that lap. A pit stop costs 22 seconds, and the first lap on new tires costs 0.8 seconds more. Dry races must use two different dry compounds. The optimizer caches lap solutions, so a full search takes well under a second.
 
@@ -94,5 +94,5 @@ Constants are in `src/sim/types.ts`. The aero coefficients are in `src/sim/physi
 ## Limits
 
 - The wind tunnel flow uses a sphere-shaped potential flow around the body, so the visuals are a teaching aid. The forces come from the aero model.
-- The four tires are modeled separately for temperature and wear, but grip is solved for the axle average at each lap start.
+- Race planning uses one shared wear value for all four tires, so per-tire wear is not part of the race simulation.
 - Race strategy assumes no safety cars, no traffic, and no fuel saving.
