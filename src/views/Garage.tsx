@@ -19,9 +19,15 @@ export default function Garage({ selected, onSelect }: Props) {
           onPointerMissed={() => onSelect(null)}
         >
           <color attach="background" args={['#0d0e11']} />
-          <ambientLight intensity={0.55} />
-          <directionalLight position={[6, 10, 6]} intensity={1.2} castShadow />
-          <pointLight position={[-6, 4, -4]} intensity={0.6} color="#ff7a70" />
+          <hemisphereLight args={['#dfe6f2', '#2a2420', 0.7]} />
+          <ambientLight intensity={0.35} />
+          <directionalLight position={[6, 10, 6]} intensity={1.6} castShadow shadow-mapSize={[1024, 1024]} shadow-camera-far={30} shadow-camera-left={-4} shadow-camera-right={4} shadow-camera-top={4} shadow-camera-bottom={-4} />
+          <directionalLight position={[-6, 4, -5]} intensity={0.5} color="#ffd9c7" />
+          <pointLight position={[-6, 4, -4]} intensity={0.5} color="#ff7a70" />
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]} receiveShadow>
+            <planeGeometry args={[40, 40]} />
+            <meshStandardMaterial color="#15171b" roughness={0.9} metalness={0} />
+          </mesh>
           <CarModel interactive selected={selected} onSelect={onSelect} />
           <OrbitControls makeDefault enablePan={false} minDistance={4} maxDistance={14} />
         </Canvas>
