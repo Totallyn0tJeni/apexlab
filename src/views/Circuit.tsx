@@ -117,7 +117,7 @@ function CircuitCharts() {
       <ChartBox title="Speed (km/h)" data={speedData} xKey="t" xLabel="Time (s)" series={[{ key: 'speed', label: 'Speed', color: '#e10600' }]} />
       <ChartBox title="Throttle and braking (%)" data={pedalData} xKey="t" xLabel="Time (s)" yDomain={[0, 100]} series={[
         { key: 'throttle', label: 'Throttle', color: '#3ddc84' },
-        { key: 'brake', label: 'Brake', color: '#ff9f1c' },
+        { key: 'brake', label: 'Brake', color: '#ff9f1c', dash: '7 4' },
       ]} />
       <ChartBox title="Tire temperatures (°C)" data={tireData} xKey="t" xLabel="Time (s)" series={[
         { key: 'front', label: 'Front', color: '#ffd23f' },

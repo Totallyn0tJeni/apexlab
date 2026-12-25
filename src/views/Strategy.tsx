@@ -134,7 +134,7 @@ export default function Strategy(props: Props) {
           xKey="lap"
           xLabel="Lap"
           yLabel="Gap (s)"
-          series={plans.map((p, i) => ({ key: `p${i}`, label: p.name || `Plan ${i + 1}`, color: PLAN_COLORS[i] }))}
+          series={plans.map((p, i) => ({ key: `p${i}`, label: p.name || `Plan ${i + 1}`, color: PLAN_COLORS[i], dash: i === 2 ? '7 4' : undefined }))}
         />
       </div>
     </div>

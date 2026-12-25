@@ -45,10 +45,18 @@ export default function TelemetryPanel({ snap }: { snap: LiveState }) {
       <table className="timing tyres">
         <thead><tr><td></td><td>FL</td><td>FR</td><td>RL</td><td>RR</td></tr></thead>
         <tbody>
-          <tr><td>Temp °C</td>{snap.tCorner.map((t, i) => <td key={i} className={tempClass(t, snap.setup.compound)}>{t.toFixed(0)}</td>)}</tr>
+          <tr><td>Temp °C</td>{snap.tCorner.map((t, i) => {
+            const cls = tempClass(t, snap.setup.compound);
+            return (
+              <td key={i} className={cls} title={cls === 'good' ? 'Inside the working window' : 'Outside the working window'}>
+                {t.toFixed(0)} <span className="mark" aria-hidden="true">{cls === 'good' ? '✓' : '!'}</span>
+              </td>
+            );
+          })}</tr>
           <tr><td>Wear %</td>{snap.wearCorner.map((w, i) => <td key={i}>{(w * 100).toFixed(1)}</td>)}</tr>
         </tbody>
       </table>
+      <div className="muted small">✓ inside the working window · ! outside it</div>
 
       <div className="label section">Lap timing</div>
       <table className="timing">

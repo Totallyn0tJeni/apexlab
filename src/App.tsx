@@ -51,6 +51,8 @@ function linkWith(key: string, value: string) {
 export default function App() {
   const [setup, setSetup] = useState<Setup>(() => parseSetup(window.location.search));
   const [copied, setCopied] = useState(false);
+  // On phones the setup panel starts closed, so the charts and telemetry are visible first.
+  const [wideScreen] = useState(() => typeof window === 'undefined' || window.matchMedia('(min-width: 981px)').matches);
   useEffect(() => {
     // Keep the address in step with the setup, so the address is always a shareable link.
     const next = `${window.location.pathname}?${setupQuery(setup, window.location.search)}${window.location.hash}`;
@@ -175,6 +177,8 @@ export default function App() {
 
       <div className="layout">
         <aside>
+          <details className="setup-disclosure" open={wideScreen}>
+            <summary>Car setup (tap to open)</summary>
           <SetupPanel
             setup={setup}
             onChange={updateSetup}
@@ -192,6 +196,7 @@ export default function App() {
             onSave={saveSlot}
             onClearSaved={() => setSaved({ A: null, B: null })}
           />
+          </details>
         </aside>
 
         <main className="center">

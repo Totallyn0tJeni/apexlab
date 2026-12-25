@@ -6,6 +6,7 @@ export interface SeriesDef {
   key: string;
   label: string;
   color: string;
+  dash?: string; // dash pattern, so lines can be told apart without color
 }
 
 interface Props {
@@ -32,7 +33,7 @@ export default function ChartBox({ title, data, xKey, xLabel, yLabel, series, yD
             <Tooltip contentStyle={{ background: '#15171c', border: '1px solid #2a2d34', fontSize: 12 }} />
             {series.length > 1 && <Legend wrapperStyle={{ fontSize: 11 }} />}
             {series.map((s) => (
-              <Line key={s.key} type="monotone" dataKey={s.key} name={s.label} stroke={s.color} dot={false} strokeWidth={2} isAnimationActive={false} />
+              <Line key={s.key} type="monotone" dataKey={s.key} name={s.label} stroke={s.color} strokeDasharray={s.dash} dot={false} strokeWidth={2} isAnimationActive={false} />
             ))}
           </LineChart>
         </ResponsiveContainer>
