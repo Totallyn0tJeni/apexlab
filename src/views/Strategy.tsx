@@ -1,6 +1,7 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import ChartBox from '../ui/Charts';
 import { Plan, Stop, Weather, simulateRace } from '../sim/race';
+import { fmtLap } from '../sim/format';
 import { Setup, COMPOUNDS, COMPOUND_INFO, Compound } from '../sim/types';
 import { fmtRace, fmtGap } from '../sim/format';
 
@@ -34,6 +35,16 @@ export default function Strategy(props: Props) {
   );
   const bestIdx = results.reduce((b, r, i) => (r.total < results[b].total ? i : b), 0);
   const best = results[bestIdx];
+
+  const [replayIdx, setReplayIdx] = useState(0);
+  const [replayLap, setReplayLap] = useState(1);
+  const shownIdx = Math.min(replayIdx, results.length - 1);
+  const replay = results[shownIdx]?.records ?? [];
+  const lapNow = Math.min(Math.max(1, replayLap), Math.max(1, replay.length));
+  const rec = replay[lapNow - 1];
+  const replayWear = useMemo(() => replay.map((r) => ({ lap: r.lap, wear: +(r.wear * 100).toFixed(1) })), [replay]);
+  const replayFuel = useMemo(() => replay.map((r) => ({ lap: r.lap, fuel: +r.fuel.toFixed(1) })), [replay]);
+  const replayTimes = useMemo(() => replay.map((r) => ({ lap: r.lap, time: +r.time.toFixed(3) })), [replay]);
 
   const gapData = useMemo(() => {
     const rows: Record<string, number>[] = [];
@@ -137,6 +148,52 @@ export default function Strategy(props: Props) {
           series={plans.map((p, i) => ({ key: `p${i}`, label: p.name || `Plan ${i + 1}`, color: PLAN_COLORS[i], dash: i === 2 ? '7 4' : undefined }))}
         />
       </div>
+
+      <section className="replay">
+        <div className="panel-head">
+          <h2>Race replay</h2>
+          <span className="tag">Simulated</span>
+        </div>
+        <div className="plan-picker">
+          {plans.map((p, i) => (
+            <button key={p.id} className={shownIdx === i ? 'active' : ''} onClick={() => setReplayIdx(i)}>
+              {p.name || `Plan ${i + 1}`}
+            </button>
+          ))}
+        </div>
+        <div className="stint-strip" aria-label="Tire compound for each lap">
+          {replay.map((r) => (
+            <button
+              key={r.lap}
+              className={`stint-cell ${r.lap === lapNow ? 'current' : ''}`}
+              style={{ background: COMPOUND_INFO[r.compound].color }}
+              title={`Lap ${r.lap}: ${COMPOUND_INFO[r.compound].label}${r.pitted ? ' (pit at the end)' : ''}`}
+              onClick={() => setReplayLap(r.lap)}
+            />
+          ))}
+        </div>
+        <input
+          type="range"
+          min={1}
+          max={Math.max(1, replay.length)}
+          value={lapNow}
+          onChange={(e) => setReplayLap(Number(e.target.value))}
+          aria-label="Lap"
+        />
+        {rec && (
+          <p className="replay-readout">
+            Lap <b>{rec.lap}</b> of {replay.length} · <b>{fmtLap(rec.time)}</b> · {COMPOUND_INFO[rec.compound].label} tires ·
+            wear <b>{(rec.wear * 100).toFixed(0)}%</b> · fuel <b>{rec.fuel.toFixed(1)} kg</b>
+            {rec.wetness > 0 && <> · wetness <b>{rec.wetness.toFixed(0)}%</b></>}
+            {rec.pitted && <> · <b>pits at the end of this lap</b></>}
+          </p>
+        )}
+        <div className="graphs three">
+          <ChartBox title="Lap time (s)" data={replayTimes} xKey="lap" xLabel="Lap" series={[{ key: 'time', label: 'Lap time', color: '#e10600' }]} />
+          <ChartBox title="Tire wear (%)" data={replayWear} xKey="lap" xLabel="Lap" yDomain={[0, 100]} series={[{ key: 'wear', label: 'Wear', color: '#ffd23f' }]} />
+          <ChartBox title="Fuel (kg)" data={replayFuel} xKey="lap" xLabel="Lap" series={[{ key: 'fuel', label: 'Fuel', color: '#3aa0ff' }]} />
+        </div>
+      </section>
     </div>
   );
 }

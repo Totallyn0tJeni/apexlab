@@ -220,3 +220,13 @@ input[type="number"] { width: 62px; }
   .setup-disclosure > summary::-webkit-details-marker { display: none; }
   .setup-disclosure[open] > summary { margin-bottom: 10px; }
 }
+
+/* Race replay */
+.replay { margin-top: 16px; }
+.plan-picker { display: flex; gap: 8px; margin-bottom: 8px; }
+.plan-picker button.active { background: var(--accent, #d7261e); color: #fff; }
+.stint-strip { display: flex; gap: 2px; height: 22px; margin: 6px 0; }
+.stint-cell { flex: 1 1 0; min-width: 3px; border: 0; padding: 0; cursor: pointer; border-radius: 2px; }
+.stint-cell.current { outline: 2px solid #fff; outline-offset: 1px; }
+.replay input[type=range] { width: 100%; }
+.replay-readout { margin: 8px 0; color: #c8ccd4; }

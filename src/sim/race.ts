@@ -28,10 +28,22 @@ export function wetnessAt(weather: Weather, lap: number) {
   return weather.rainLevel * ramp;
 }
 
+// What the car was like at the start of each lap, for the race replay.
+export interface LapRecord {
+  lap: number;
+  time: number; // seconds, including any cold-tire penalty and pit loss
+  compound: Compound; // tires fitted during this lap
+  wear: number; // 0 to 1, at the start of the lap
+  fuel: number; // kg, at the start of the lap
+  wetness: number; // track wetness percent during the lap
+  pitted: boolean; // the car pits at the end of this lap
+}
+
 export interface RaceResult {
   total: number;
   lapTimes: number[];
   cumulative: number[];
+  records: LapRecord[];
 }
 
 export function simulateRace(plan: Plan, laps: number, weather: Weather, setup: Setup): RaceResult {
@@ -47,6 +59,7 @@ export function simulateRace(plan: Plan, laps: number, weather: Weather, setup: 
   let cum = 0;
   const lapTimes: number[] = [];
   const cumulative: number[] = [];
+  const records: LapRecord[] = [];
   for (let lap = 1; lap <= laps; lap++) {
     const wet = wetnessAt(weather, lap);
     const fuel = startFuel - FUEL_BURN * (lap - 1);
@@ -57,6 +70,7 @@ export function simulateRace(plan: Plan, laps: number, weather: Weather, setup: 
     lapTimes.push(t);
     cum += t;
     cumulative.push(cum);
+    records.push({ lap, time: t, compound, wear, fuel, wetness: wet, pitted: pit !== undefined });
     if (pit !== undefined) {
       compound = pit;
       wear = 0;
@@ -66,7 +80,7 @@ export function simulateRace(plan: Plan, laps: number, weather: Weather, setup: 
       age++;
     }
   }
-  return { total: cum, lapTimes, cumulative };
+  return { total: cum, lapTimes, cumulative, records };
 }
 
 // Search one-stop and two-stop plans and return the fastest of each.
