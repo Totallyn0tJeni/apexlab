@@ -176,7 +176,7 @@ export function solveLap(
 ): LapSolution {
   const wearC = corners ? corners.wear : [wear, wear, wear, wear];
   const key = [
-    setupKey(setup), compound, fuel.toFixed(1), wetness.toFixed(1),
+    track.id, setupKey(setup), compound, fuel.toFixed(1), wetness.toFixed(1),
     corners ? `c:${wearC.map((w) => w.toFixed(3)).join(',')}/${corners.temp.map((t) => t.toFixed(1)).join(',')}` : `w:${wear.toFixed(3)}`,
   ].join('|');
   const hit = cache.get(key);

@@ -185,3 +185,17 @@ input[type="number"] { width: 62px; }
   height: 88vh; min-height: 0; width: min(49.5vh, 100%); aspect-ratio: 9 / 16; border-radius: 14px;
 }
 .app.recording .caption { text-align: center; }
+
+/* Header copy-link button */
+.copy-link {
+  font: inherit;
+  padding: 1px 8px;
+  border-radius: 6px;
+  border: 1px solid #3a3f48;
+  background: #1a1d23;
+  color: #e8e8e8;
+  cursor: pointer;
+}
+.copy-link:hover {
+  border-color: #d7261e;
+}

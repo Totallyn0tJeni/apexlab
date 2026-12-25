@@ -77,6 +77,21 @@ src/
 - **Rules in the model.** Wing downforce and drag both grow with the square of speed. Softer tires grip more and wear faster. Tires lose grip outside their temperature window. Fuel adds weight. Too much front brake balance locks the front tires. Rain cuts grip, most of all on slicks.
 - **Strategy.** Each lap uses the tire wear, fuel load, and weather for that lap. A pit stop costs 22 seconds, and the first lap on new tires costs 0.8 seconds more. Dry races must use two different dry compounds. The optimizer caches lap solutions, so a full search takes well under a second.
 
+### Tracks
+
+- **Street** (the default) is about 4.5 km with three tight hairpins.
+- **Fast** (`?track=fast`) is about 5.9 km with more and sweeper corners. Less wing is faster on it, which shows the real trade-off between cornering grip and drag on the straights.
+
+The header link switches tracks. The page reloads, because the choice is read once at load.
+
+### Shareable setups
+
+The setup is kept in the web address (for example `?fw=8&rw=10&c=hard`), and it updates as you change the sliders. Use **Copy setup link** in the header to share it. Values outside the slider ranges are clamped, and anything missing uses the baseline.
+
+### Checks
+
+`npm test` runs the model checks in `tests/model.test.ts`. They cover the lap times and aero figures of both cars, the tire windows, the wing trade-off on both tracks, the setup links, and race planning.
+
 ### Telemetry file
 
 The Circuit view's **Download telemetry** button saves the full session as a comma-separated file (opens in any spreadsheet app) with one row every 0.1 seconds. The first line holds the column names:

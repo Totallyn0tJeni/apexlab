@@ -7,8 +7,9 @@ import SetupPanel from './ui/SetupPanel';
 import TelemetryPanel from './ui/TelemetryPanel';
 import { useLive } from './ui/useLive';
 import { liveSim } from './sim/live';
+import { parseSetup, setupQuery } from './sim/share';
 import { BASELINE, Setup, PRED_FUEL, CAR_PROFILE } from './sim/types';
-import { getTrack } from './sim/track';
+import { getTrack, TRACK_ID } from './sim/track';
 import { solveLap, topSpeed, downforce, dragForce } from './sim/physics';
 import { Plan, Weather, optimizePlans } from './sim/race';
 import { runDemo, DemoApi } from './demo';
@@ -40,8 +41,23 @@ function LiveTelemetry() {
   return <TelemetryPanel snap={snap} />;
 }
 
+// A link to this page with one option changed. The other options and the current view stay.
+function linkWith(key: string, value: string) {
+  const q = new URLSearchParams(window.location.search);
+  q.set(key, value);
+  return `?${q.toString()}${window.location.hash}`;
+}
+
 export default function App() {
-  const [setup, setSetup] = useState<Setup>(BASELINE);
+  const [setup, setSetup] = useState<Setup>(() => parseSetup(window.location.search));
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    // Keep the address in step with the setup, so the address is always a shareable link.
+    const next = `${window.location.pathname}?${setupQuery(setup, window.location.search)}${window.location.hash}`;
+    if (next !== window.location.pathname + window.location.search + window.location.hash) {
+      window.history.replaceState(null, '', next);
+    }
+  }, [setup]);
   const [view, setView] = useState<ViewId>(() => {
     const h = typeof window !== 'undefined' ? window.location.hash.replace('#', '') : '';
     return (['garage', 'circuit', 'wind', 'strategy'] as string[]).includes(h) ? (h as ViewId) : 'garage';
@@ -123,9 +139,23 @@ export default function App() {
           <div className="subtitle">Race engineering simulator · simulated data · fictional team</div>
           <div className="subtitle">
             Car: <b>{CAR_PROFILE.name}</b> ·{' '}
-            <a href={`?car=${CAR_PROFILE.name === 'Realistic' ? 'teaching' : 'realistic'}${window.location.hash}`}>
+            <a href={linkWith('car', CAR_PROFILE.name === 'Realistic' ? 'teaching' : 'realistic')}>
               switch to the {CAR_PROFILE.name === 'Realistic' ? 'teaching' : 'realistic'} car
             </a>
+            {' · '}Track: <b>{TRACK_ID === 'fast' ? 'Fast' : 'Street'}</b> ·{' '}
+            <a href={linkWith('track', TRACK_ID === 'fast' ? 'street' : 'fast')}>
+              switch to the {TRACK_ID === 'fast' ? 'street' : 'fast'} track
+            </a>
+            {' · '}
+            <button
+              className="copy-link"
+              onClick={() => {
+                navigator.clipboard?.writeText(window.location.href).then(() => setCopied(true)).catch(() => setCopied(false));
+                setTimeout(() => setCopied(false), 1800);
+              }}
+            >
+              {copied ? 'Link copied' : 'Copy setup link'}
+            </button>
           </div>
         </div>
         <nav className="tabs">
